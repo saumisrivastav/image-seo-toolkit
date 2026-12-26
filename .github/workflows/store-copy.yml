@@ -1,0 +1,52 @@
+# Run from the Actions tab: put a Shopify product export in the repo, pick a job,
+# download the result from the run page and import it in Shopify.
+name: Store copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to write
+        type: choice
+        options: [seo, alt]
+      file:
+        description: Path of the product export in this repo
+        default: examples/products.csv
+      limit:
+        description: Stop after this many (0 for all)
+        default: '10'
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER || 'gemini' }}
+      TEXT_MODEL: ${{ vars.TEXT_MODEL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Write the copy
+        env:
+          JOB: ${{ inputs.job }}
+          FILE: ${{ inputs.file }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          args=(-o result.csv --limit "$LIMIT")
+          if [ "$JOB" = seo ]; then args+=(--brand examples/brand.yml); fi
+          python -m imgseo "$JOB" "$FILE" "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result
+          path: result.csv
+          if-no-files-found: ignore
